@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090909">
+<title>GPSWDBAHIY</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--gold:#d7b84f;--gold2:#f1d979;--bg:#080808;--panel:#171717;--line:#55471e;--muted:#a7a7a7}
+*{box-sizing:border-box}body{margin:0;background:#080808;color:#f5f5f5;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+.app{max-width:760px;margin:auto;min-height:100vh;background:linear-gradient(180deg,#111,#050505);padding-bottom:22px}
+header{display:flex;align-items:center;justify-content:space-between;padding:22px 18px 17px;border-bottom:1px solid #342b14}
+.brand{font-size:25px;font-weight:900;letter-spacing:.5px;color:var(--gold2)}.sub{color:#aaa;font-size:13px;margin-top:3px}
+.pill{border:1px solid #766126;color:var(--gold2);border-radius:22px;padding:8px 12px;font-size:12px;background:#211d10}
+#map{height:270px;background:#222;border-bottom:1px solid #57471a;z-index:1}
+.actions{display:flex;gap:10px;padding:16px 16px 10px}
+button{font:inherit;cursor:pointer;border:1px solid #6b5722;border-radius:17px;background:#191919;color:var(--gold2);padding:13px 16px}
+#refresh{flex:1;background:linear-gradient(110deg,#f1d979,#b89635);color:#090909;border:0;font-size:20px;font-weight:900;box-shadow:0 5px 20px #c4a43a33}
+#center{width:58px;font-size:22px}
+.status{margin:8px 16px 14px;padding:13px 15px;border:1px solid var(--line);border-radius:16px;background:#171717;display:flex;justify-content:space-between;align-items:center}
+.status small{display:block;color:var(--muted);margin-top:3px}.dot{width:9px;height:9px;border-radius:50%;background:#c9a63d;display:inline-block;margin-left:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 16px}
+.metric{background:linear-gradient(145deg,#202020,#111);border:1px solid #55471e;border-radius:19px;padding:17px 15px;min-height:112px}
+.metric .label{color:#aaa;font-size:14px}.metric .value{font-size:23px;font-weight:850;margin-top:9px;direction:ltr;text-align:right;overflow-wrap:anywhere}.metric .unit{color:var(--gold2);font-size:12px;margin-top:4px}
+.footer{display:flex;justify-content:space-around;border-top:1px solid #3e3318;margin-top:20px;padding:17px 5px 6px;color:#aaa}
+.footer span{font-size:12px;text-align:center}.footer b{display:block;font-size:20px;color:var(--gold2);margin-bottom:4px}
+.note{padding:10px 17px;color:#888;font-size:11px;line-height:1.7}
+@media(max-width:380px){.brand{font-size:21px}.metric .value{font-size:20px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div><div class="brand">GPSWDBAHIY</div><div class="sub">نظام التتبع والملاحة الفوري</div></div><div class="pill"><span class="dot"></span><span id="state">بانتظار الموقع</span></div></header>
+<div id="map" aria-label="الخريطة"></div>
+<div class="actions"><button id="refresh">⟳ تحديث الموقع</button><button id="center" title="التركيز على موقعي">◎</button></div>
+<div class="status"><div><strong>حالة تحديد الموقع</strong><small id="message">اضغط تحديث الموقع واسمح بالوصول للموقع</small></div><div class="pill">GPS</div></div>
+<div class="grid">
+<div class="metric"><div class="label">خط العرض</div><div class="value" id="lat">—</div><div class="unit">Latitude (N/S)</div></div>
+<div class="metric"><div class="label">خط الطول</div><div class="value" id="lon">—</div><div class="unit">Longitude (E/W)</div></div>
+<div class="metric"><div class="label">الدقة</div><div class="value" id="accuracy">—</div><div class="unit">متر</div></div>
+<div class="metric"><div class="label">السرعة</div><div class="value" id="speed">—</div><div class="unit">كم/س</div></div>
+<div class="metric" style="grid-column:1/-1"><div class="label">الارتفاع عن سطح البحر</div><div class="value" id="altitude">—</div><div class="unit">متر</div></div>
+</div>
+<div class="footer"><span><b>⚙</b>الإعدادات</span><span><b>◷</b>السجل</span><span><b>⌖</b>الإحداثيات</span><span><b>◈</b>الخريطة</span></div>
+<div class="note">النموذج الأولي يستخدم GPS الهاتف عند منح الإذن. يلزم اتصال بالإنترنت لعرض خرائط OpenStreetMap. الموقع لا يُرسل إلى خادم في هذا النموذج.</div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map').setView([15.5007,32.5599],13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+let marker=null, circle=null, lastPosition=null;
+const $=id=>document.getElementById(id);
+function showPosition(p){
+ const c=p.coords, lat=c.latitude, lon=c.longitude, acc=c.accuracy;
+ $('lat').textContent=lat.toFixed(6)+'°'; $('lon').textContent=lon.toFixed(6)+'°';
+ $('accuracy').textContent=Number.isFinite(acc)?'±'+Math.round(acc):'—';
+ $('speed').textContent=c.speed==null?'—':(c.speed*3.6).toFixed(1);
+ $('altitude').textContent=c.altitude==null?'غير متاح':Math.round(c.altitude);
+ $('state').textContent='تم تحديد الموقع'; $('message').textContent='آخر تحديث: '+new Date(p.timestamp).toLocaleTimeString('ar');
+ if(!marker) marker=L.marker([lat,lon]).addTo(map).bindPopup('موقعك الحالي');
+ else marker.setLatLng([lat,lon]);
+ if(!circle) circle=L.circle([lat,lon],{radius:acc,color:'#d7b84f',fillColor:'#d7b84f',fillOpacity:.12}).addTo(map);
+ else circle.setLatLng([lat,lon]).setRadius(acc);
+ map.setView([lat,lon],16);lastPosition=[lat,lon];
+}
+function fail(e){$('state').textContent='تعذر التحديد';$('message').textContent=({1:'لم تسمح بإذن الموقع',2:'إشارة الموقع غير متاحة',3:'انتهت مهلة تحديد الموقع'})[e.code]||e.message||'حدث خطأ في الموقع';}
+function refresh(){
+ if(!('geolocation'in navigator)){ $('message').textContent='المتصفح لا يدعم تحديد الموقع';return; }
+ $('state').textContent='جارٍ التحديد…';$('message').textContent='يرجى الانتظار والسماح بإذن الموقع';
+ navigator.geolocation.getCurrentPosition(showPosition,fail,{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+}
+$('refresh').addEventListener('click',refresh);
+$('center').addEventListener('click',()=>{if(lastPosition)map.setView(lastPosition,17);else refresh();});
+</script>
+</body>
+</html>
